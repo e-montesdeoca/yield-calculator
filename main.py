@@ -416,7 +416,7 @@ def index(state: State) -> Page:
             "using chemical formulas."
         ),
 
-        Button("Start Calculating", input_reaction),
+        Button("Start New Reaction", reset_calculator),
         Button("Learn Concepts", learn_concepts)
     ])
 
@@ -440,6 +440,11 @@ def display_reactants(state: State) -> list:
                 str(reactant.starting_mass) + " g"
             )
         )
+        reactant_display.append(LineBreak())
+
+    if len(reactant_display) == 0:
+        reactant_display.append(Text("No reactants added yet."))
+        reactant_display.append(LineBreak())
 
     return reactant_display
 
@@ -458,78 +463,96 @@ def input_reaction(state: State) -> Page:
         Header("Enter Your Reaction"),
 
         Text(state.error_message),
+        LineBreak(),
+        Button("Reset / Start New Reaction", reset_calculator),
+        LineBreak(),
+        Text("Reset clears all saved inputs immediately."),
 
-        Header("Balanced Chemical Equation"),
+        Header("1. Balanced Chemical Equation"),
 
         Text(
             "Enter a balanced equation. "
             "For example: 2H2 + O2 -> 2H2O."
         ),
-
-        Text(
-            "Enter the coefficients separately below."
-        ),
+        LineBreak(),
 
         TextBox(
             "balanced_equation",
             state.balanced_equation
         ),
+        LineBreak(),
 
-        Button("Save Equation", save_reaction),
+        Button("Save Balanced Equation", save_reaction),
+        LineBreak(),
+        Text("Save the equation before adding reactants."),
 
-        Header("Add a Reactant"),
+        Header("2. Add Reactants"),
 
         Text(
-            "Enter ONE reactant at a time. "
-            "Include its formula, coefficient, and "
-            "starting mass. Click Add Reactant "
-            "after each entry."
+            "Add one reactant at a time to the current reaction."
         ),
+        LineBreak(),
 
-        Text("Chemical Formula"),
+        Text("Chemical Formula (e.g., H2)"),
+        LineBreak(),
         TextBox("chemical_formula"),
+        LineBreak(),
 
-        Text("Coefficient"),
+        Text("Coefficient (e.g., 2)"),
+        LineBreak(),
         TextBox("coefficient"),
+        LineBreak(),
 
         Text("Starting Mass (g)"),
+        LineBreak(),
         TextBox("starting_mass"),
+        LineBreak(),
 
-        Button("Add Reactant", add_reactant),
+        Button("Add Reactant to Current Reaction", add_reactant),
 
         Header("Your Reactants")
 
     ] + display_reactants(state) + [
 
-        Header("Product Information"),
+        Header("3. Product Information"),
 
-        Text("Selected Product"),
+        Text("Product Formula (e.g., H2O)"),
+        LineBreak(),
         TextBox(
             "selected_product",
             state.selected_product
         ),
+        LineBreak(),
 
         Text("Product Coefficient"),
+        LineBreak(),
         TextBox(
             "product_coefficient",
-            str(state.product_coefficient)
+            str(state.product_coefficient) if state.product_coefficient > 0 else ""
         ),
+        LineBreak(),
 
         Text("Actual Yield (g) - Optional"),
+        LineBreak(),
 
         Text(
             "Leave blank if actual yield "
             "is not provided."
         ),
+        LineBreak(),
 
         TextBox(
             "actual_yield",
             actual_yield_text
         ),
+        LineBreak(),
 
-        Button("Save Product", save_product),
-
+        Button("Save Product and Actual Yield", save_product),
+        LineBreak(),
+        Text("Save your product information before calculating."),
+        LineBreak(),
         Button("Calculate Results", show_results),
+        LineBreak(),
 
         Button("Back to Home", index)
     ])
@@ -667,19 +690,18 @@ def show_results(state: State) -> Page:
     results = [
         Header("Calculation Results"),
 
-        Header("Limiting Reactant"),
-        Text(limiting_reactant),
-
-        Header("Theoretical Yield"),
-        Text(str(round(theoretical_yield, 2)) + " g")
+        Text("Limiting Reactant: " + limiting_reactant),
+        LineBreak(),
+        Text("Theoretical Yield: " + str(round(theoretical_yield, 2)) + " g"),
+        LineBreak(),
     ]
 
     if percent_yield is not None:
-        results.append(Header("Actual Yield"))
-        results.append(Text(str(state.actual_yield) + " g"))
+        results.append(Text("Actual Yield: " + str(state.actual_yield) + " g"))
+        results.append(LineBreak())
 
-        results.append(Header("Percent Yield"))
-        results.append(Text(str(round(percent_yield, 2)) + "%"))
+        results.append(Text("Percent Yield: " + str(round(percent_yield, 2)) + "%"))
+        results.append(LineBreak())
 
     else:
         results.append(
@@ -688,18 +710,22 @@ def show_results(state: State) -> Page:
                 "because no actual yield was provided."
             )
         )
+        results.append(LineBreak())
 
     results.append(
         Button("View Step-by-Step Explanation", show_steps)
     )
+    results.append(LineBreak())
 
     results.append(
-        Button("Back to Reaction", input_reaction)
+        Button("Edit Current Reaction", input_reaction)
     )
+    results.append(LineBreak())
 
     results.append(
-        Button("Try Another Reaction", reset_calculator)
+        Button("Reset / Start New Reaction", reset_calculator)
     )
+    results.append(LineBreak())
 
     return Page(state, results)
 
@@ -716,52 +742,45 @@ def show_steps(state: State) -> Page:
         state.error_message = error
         return input_reaction(state)
 
-    steps = [
-        Header("Step-by-Step Explanation"),
-        Header("Step 1: Convert Reactants to Moles")
-    ]
+    steps = [Header("Step-by-Step Explanation")]
 
     for reactant in state.reactants:
-        moles = (
-            reactant.starting_mass / reactant.molar_mass
-        )
+        moles = reactant.starting_mass / reactant.molar_mass
+        product_moles = (moles / reactant.coefficient) * state.product_coefficient
+        possible_yield = product_moles * state.product_molar_mass
 
-        product_moles = (
-            moles / reactant.coefficient
-        ) * state.product_coefficient
-
-        possible_yield = (
-            product_moles * state.product_molar_mass
-        )
-
-        steps.append(
-            Text(
-                reactant.chemical_formula + ": " +
-                str(reactant.starting_mass) + " g / " +
-                str(round(reactant.molar_mass, 3)) +
-                " g/mol = " +
-                str(round(moles, 4)) + " mol"
-            )
-        )
-
-        steps.append(
-            Text(
-                "Possible product from " +
-                reactant.chemical_formula + ": " +
-                str(round(moles, 4)) + " mol x (" +
-                str(state.product_coefficient) + "/" +
-                str(reactant.coefficient) + ") x " +
-                str(round(state.product_molar_mass, 3)) +
-                " g/mol = " +
-                str(round(possible_yield, 2)) + " g"
-            )
-        )
+        steps.append(Header("Reactant: " + reactant.chemical_formula))
+        steps.append(Text("1. Convert grams to moles"))
+        steps.append(LineBreak())
+        steps.append(Text(
+            str(reactant.starting_mass) + " g / " +
+            str(round(reactant.molar_mass, 3)) + " g/mol = " +
+            str(round(moles, 4)) + " mol"
+        ))
+        steps.append(LineBreak())
+        steps.append(Text("2. Apply the mole ratio"))
+        steps.append(LineBreak())
+        steps.append(Text(
+            str(round(moles, 4)) + " mol x (" +
+            str(state.product_coefficient) + "/" +
+            str(reactant.coefficient) + ") = " +
+            str(round(product_moles, 4)) + " mol " + state.selected_product
+        ))
+        steps.append(LineBreak())
+        steps.append(Text("3. Convert product moles to grams"))
+        steps.append(LineBreak())
+        steps.append(Text(
+            str(round(product_moles, 4)) + " mol x " +
+            str(round(state.product_molar_mass, 3)) + " g/mol = " +
+            str(round(possible_yield, 2)) + " g"
+        ))
+        steps.append(LineBreak())
 
     theoretical_yield = calculate_theoretical_yield(state)
     limiting_reactant = calculate_limiting_reactant(state)
 
     steps.append(
-        Header("Step 2: Identify the Limiting Reactant")
+        Header("4. Identify the Limiting Reactant")
     )
 
     steps.append(
@@ -770,9 +789,10 @@ def show_steps(state: State) -> Page:
             " produces the smallest amount of product."
         )
     )
+    steps.append(LineBreak())
 
     steps.append(
-        Header("Step 3: Determine Theoretical Yield")
+        Header("5. Determine Theoretical Yield")
     )
 
     steps.append(
@@ -780,12 +800,13 @@ def show_steps(state: State) -> Page:
             str(round(theoretical_yield, 2)) + " g"
         )
     )
+    steps.append(LineBreak())
 
     percent_yield = calculate_percent_yield(state)
 
     if percent_yield is not None:
         steps.append(
-            Header("Step 4: Calculate Percent Yield")
+            Header("6. Calculate Percent Yield")
         )
 
         steps.append(
@@ -794,6 +815,7 @@ def show_steps(state: State) -> Page:
                 "(Actual Yield / Theoretical Yield) x 100"
             )
         )
+        steps.append(LineBreak())
 
         steps.append(
             Text(
@@ -803,9 +825,10 @@ def show_steps(state: State) -> Page:
                 str(round(percent_yield, 2)) + "%"
             )
         )
+        steps.append(LineBreak())
 
     else:
-        steps.append(Header("Step 4: Percent Yield"))
+        steps.append(Header("6. Percent Yield"))
 
         steps.append(
             Text(
@@ -813,10 +836,19 @@ def show_steps(state: State) -> Page:
                 "without an actual yield."
             )
         )
+        steps.append(LineBreak())
 
     steps.append(
         Button("Back to Results", show_results)
     )
+    steps.append(LineBreak())
+
+    steps.append(Text("Displayed values are rounded; calculations use full precision."))
+    steps.append(LineBreak())
+    steps.append(Button("Edit Current Reaction", input_reaction))
+    steps.append(LineBreak())
+    steps.append(Button("Reset / Start New Reaction", reset_calculator))
+    steps.append(LineBreak())
 
     return Page(state, steps)
 
@@ -864,7 +896,7 @@ def learn_concepts(state: State) -> Page:
         Text("7. Calculate percent yield if possible."),
 
         Button("Back to Home", index),
-        Button("Start Calculating", input_reaction)
+        Button("Start New Reaction", reset_calculator)
     ])
 
 
